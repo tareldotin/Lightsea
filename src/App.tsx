@@ -384,7 +384,8 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === '\\') {
+      if ((e.key === '\\' || e.code === 'Backslash') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (exportModalOpen) return;
         e.preventDefault();
         if (activePhoto) setCompareMode((prev) => !prev);
         return;
@@ -406,7 +407,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePhoto, activePhotoIndex, photos]);
+  }, [activePhoto, activePhotoIndex, exportModalOpen, photos]);
 
   return (
     <div className="w-screen h-screen overflow-hidden bg-black text-white flex flex-col">
@@ -446,6 +447,7 @@ export function App() {
                 zoomMode={zoomMode}
                 zoomPercent={zoomPercent}
                 panOffset={panOffset}
+                onPanOffsetChange={setPanOffset}
                 onZoomModeChange={handleZoomModeChange}
                 onApplyPreset={handleApplyPreset}
                 onRestoreHistory={handleRestoreHistory}
@@ -561,72 +563,6 @@ export function App() {
                 })}
               </div>
             </div>
-          </div>
-        )}
-
-        {activeModule === 'Export' && activePhoto && (
-          <div className="flex-1 bg-black flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-[#0d0d0d] border border-[#260000] p-5 rounded-[2px]">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-white pb-2 mb-4 border-b border-[#260000]">
-                Export Photo — {activePhoto.filename}
-              </h2>
-              <div className="aspect-[3/2] bg-black border border-[#260000] mb-4 overflow-hidden flex items-center justify-center">
-                <img
-                  src={activePhoto.src}
-                  alt={activePhoto.title}
-                  className="max-w-full max-h-full object-contain"
-                  style={{
-                    filter: computeCssFilter(activePhoto.settings),
-                    transform: `rotate(${activePhoto.settings.rotation}deg)`,
-                  }}
-                />
-              </div>
-              <div className="space-y-2 text-[11px] text-[#a3a3a3] mb-5">
-                <div className="flex justify-between">
-                  <span>Format</span>
-                  <span className="text-white">JPEG (Quality 94%)</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Color Space</span>
-                  <span className="text-white">sRGB IEC61966-2.1</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Dimensions</span>
-                  <span className="text-white">{activePhoto.exif.dimensions}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('Develop')}
-                  className="flex-1 h-8 bg-[#141414] hover:bg-[#1f0505] border border-[#260000] text-[11px] text-[#a3a3a3] hover:text-white rounded-[2px] cursor-pointer"
-                >
-                  Back to Develop
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportDownload}
-                  className="flex-1 h-8 bg-[#990000] hover:bg-[#e60000] border border-[#e60000] text-[11px] text-white font-semibold rounded-[2px] flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  {exportDone ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Exported!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Export JPEG</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        {activeModule === 'Export' && !activePhoto && (
-          <div className="flex-1 bg-black flex items-center justify-center p-6 text-xs text-[#a3a3a3]">
-            No photo selected to export.
           </div>
         )}
       </div>

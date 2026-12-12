@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Download, Check, AlertCircle } from 'lucide-react';
 import type { PhotoItem } from '../types/lightroom';
 import { computeCssFilter } from '../utils/samplePhotos';
@@ -22,6 +22,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ photo, onClose }) => {
   const [quality, setQuality] = useState<number>(92);
   const [status, setStatus] = useState<'idle' | 'exporting' | 'done' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const selectedFmt = FORMAT_OPTIONS.find((f) => f.value === format) ?? FORMAT_OPTIONS[0];
 
@@ -53,6 +61,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({ photo, onClose }) => {
         ctx.drawImage(img, -img.width / 2, -img.height / 2);
         ctx.restore();
 
+        // Apply Color Grading Midtones if set
+        const gradingMid = photo.settings.gradingMidtones;
+        if (gradingMid && (Math.abs(gradingMid.x) > 0.05 || Math.abs(gradingMid.y) > 0.05)) {
+          const angle = Math.round((Math.atan2(gradingMid.y, gradingMid.x) * 180) / Math.PI + 90);
+          const mag = Math.min(1, Math.hypot(gradingMid.x, gradingMid.y));
+          ctx.save();
+          ctx.globalCompositeOperation = 'color';
+          ctx.fillStyle = `hsla(${angle}, 75%, 50%, ${(mag * 0.28).toFixed(2)})`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        }
+
         // Apply vignette if set
         const vig = photo.settings.vignette;
         if (vig !== 0) {
@@ -80,20 +100,64 @@ export const ExportModal: React.FC<ExportModalProps> = ({ photo, onClose }) => {
           ctx.fillRect(0, 0, canvas.width, canvas.height);
         }
 
+        // Apply subtle film grain if set
+        const grainAmount = photo.settings.grain;
+        if (grainAmount > 0) {
+          const grainCanvas = document.createElement('canvas');
+          const tileSize = 128;
+          grainCanvas.width = tileSize;
+          grainCanvas.height = tileSize;
+          const gCtx = grainCanvas.getContext('2d');
+          if (gCtx) {
+            const imgData = gCtx.createImageData(tileSize, tileSize);
+            const data = imgData.data;
+            const alpha = Math.round((grainAmount / 100) * 55);
+            for (let i = 0; i < data.length; i += 4) {
+              const v = Math.random() * 255;
+              data[i] = v;
+              data[i + 1] = v;
+              data[i + 2] = v;
+              data[i + 3] = alpha;
+            }
+            gCtx.putImageData(imgData, 0, 0);
+            const pattern = ctx.createPattern(grainCanvas, 'repeat');
+            if (pattern) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'overlay';
+              ctx.fillStyle = pattern;
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.restore();
+            }
+          }
+        }
+
         const safeName = (fileName.trim() || photo.title || 'export').replace(/[\\/:*?"<>|]/g, '_');
-        const dataUrl = canvas.toDataURL(format, format === 'image/png' ? undefined : quality / 100);
+        const qualityArg = format === 'image/png' ? undefined : quality / 100;
 
-        const link = document.createElement('a');
-        link.download = `${safeName}.${selectedFmt.ext}`;
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              setStatus('error');
+              setErrorMsg('Failed to encode exported image.');
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = `${safeName}.${selectedFmt.ext}`;
+            link.href = url;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        setStatus('done');
-        setTimeout(() => {
-          setStatus('idle');
-        }, 2000);
+            setStatus('done');
+            setTimeout(() => {
+              setStatus('idle');
+            }, 2000);
+          },
+          format,
+          qualityArg
+        );
       } catch {
         setStatus('error');
         setErrorMsg('Unable to export image due to browser cross-origin restrictions.');

@@ -57,6 +57,7 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number; moved: boolean } | null>(null);
+  const loupeWrapRef = useRef<HTMLDivElement | null>(null);
 
   const handleImageMouseDown = (e: React.MouseEvent) => {
     if (!photo || compareMode) return;
@@ -81,9 +82,12 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
       dragStartRef.current.moved = true;
     }
     if (zoomPercent > 100 && dragStartRef.current.moved) {
-      const maxPan = (zoomPercent - 100) * 2.2;
-      const nextX = Math.max(-maxPan, Math.min(maxPan, dragStartRef.current.origX + dx));
-      const nextY = Math.max(-maxPan, Math.min(maxPan, dragStartRef.current.origY + dy));
+      const wrap = loupeWrapRef.current;
+      const scale = zoomPercent / 100;
+      const maxPanX = wrap ? Math.max(90, (wrap.clientWidth * (scale - 1)) / 2) : (zoomPercent - 100) * 3;
+      const maxPanY = wrap ? Math.max(90, (wrap.clientHeight * (scale - 1)) / 2) : (zoomPercent - 100) * 3;
+      const nextX = Math.max(-maxPanX, Math.min(maxPanX, dragStartRef.current.origX + dx));
+      const nextY = Math.max(-maxPanY, Math.min(maxPanY, dragStartRef.current.origY + dy));
       onPanOffsetChange({ x: nextX, y: nextY });
     }
   };
@@ -207,9 +211,10 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                   <img
                     src={photo.src}
                     alt={`${photo.title} Before`}
+                    draggable={false}
                     className="max-w-full max-h-full object-contain"
                     style={{
-                      transform: `scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
+                      transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
                     }}
                   />
                 </div>
@@ -220,17 +225,50 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                   <img
                     src={photo.src}
                     alt={`${photo.title} After`}
+                    draggable={false}
                     className="max-w-full max-h-full object-contain transition-[filter] duration-75"
                     style={{
                       filter: filterCss,
-                      transform: `scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
+                      transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
                     }}
                   />
+                  {hasGrading && (
+                    <div
+                      className="absolute inset-0 pointer-events-none mix-blend-color"
+                      style={{
+                        backgroundColor: `hsla(${gradingAngle}, 75%, 50%, ${(gradingMag * 0.28).toFixed(2)})`,
+                      }}
+                    />
+                  )}
+                  {vignetteStrength !== 0 && (
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        background:
+                          vignetteStrength < 0
+                            ? `radial-gradient(circle, transparent ${vignetteInner}%, rgba(0,0,0,${Math.min(0.88, Math.abs(vignetteStrength) / 105)}) 100%)`
+                            : `radial-gradient(circle, transparent ${vignetteInner}%, rgba(255,255,255,${Math.min(0.6, vignetteStrength / 140)}) 100%)`,
+                      }}
+                    />
+                  )}
+                  {grainAmount > 0 && (
+                    <div
+                      className="absolute inset-0 pointer-events-none mix-blend-overlay"
+                      style={{
+                        opacity: grainAmount / 170,
+                        backgroundImage:
+                          'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0), radial-gradient(rgba(0,0,0,0.45) 1px, transparent 0)',
+                        backgroundSize: `${grainSizePx}px ${grainSizePx}px`,
+                        backgroundPosition: `0 0, ${grainSizePx / 2}px ${grainSizePx / 2}px`,
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             ) : (
               /* Centered Single Loupe View (Click to Zoom 1:1, Drag to Pan) */
               <div
+                ref={loupeWrapRef}
                 onMouseDown={handleImageMouseDown}
                 onMouseMove={handleImageMouseMove}
                 onMouseUp={handleImageMouseUp}
@@ -247,7 +285,9 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                   src={photo.src}
                   alt={photo.title}
                   draggable={false}
-                  className="max-w-full max-h-[calc(100vh-215px)] object-contain transition-transform duration-75"
+                  className={`max-w-full max-h-[calc(100vh-215px)] object-contain ${
+                    isPanning ? '' : 'transition-transform duration-75'
+                  }`}
                   style={{
                     filter: filterCss,
                     transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,

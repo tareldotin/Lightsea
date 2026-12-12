@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Plus, X, Copy, ClipboardPaste, Check } from 'lucide-react';
 import type { HistoryEntry, PhotoItem, PresetItem, SnapshotEntry } from '../types/lightroom';
 import { PRESETS, computeCssFilter } from '../utils/samplePhotos';
@@ -8,6 +8,7 @@ interface LeftSidebarProps {
   zoomMode: 'fit' | 'fill' | '1:1' | '1:2';
   zoomPercent: number;
   panOffset: { x: number; y: number };
+  onPanOffsetChange: (offset: { x: number; y: number }) => void;
   onZoomModeChange: (mode: 'fit' | 'fill' | '1:1' | '1:2') => void;
   onApplyPreset: (preset: PresetItem) => void;
   onRestoreHistory: (entry: HistoryEntry) => void;
@@ -48,6 +49,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   zoomMode,
   zoomPercent,
   panOffset,
+  onPanOffsetChange,
   onZoomModeChange,
   onApplyPreset,
   onRestoreHistory,
@@ -64,6 +66,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [snapshotsOpen, setSnapshotsOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [justCopied, setJustCopied] = useState(false);
+  const [navDragging, setNavDragging] = useState(false);
+  const navBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePanFromNavigator = (clientX: number, clientY: number) => {
+    if (zoomPercent <= 100 || !navBoxRef.current) return;
+    const rect = navBoxRef.current.getBoundingClientRect();
+    const relX = (clientX - rect.left) / rect.width - 0.5;
+    const relY = (clientY - rect.top) / rect.height - 0.5;
+    const maxPan = (zoomPercent - 100) * 3.2;
+    onPanOffsetChange({
+      x: Math.max(-maxPan, Math.min(maxPan, -relX * maxPan * 2)),
+      y: Math.max(-maxPan, Math.min(maxPan, -relY * maxPan * 2)),
+    });
+  };
 
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({
     'Red & Black Cinematic': true,
@@ -123,10 +139,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
           {navOpen && (
             <div className="p-2 bg-[#0d0d0d]">
-              <div className="relative w-full h-[132px] bg-black border border-[#260000] flex items-center justify-center overflow-hidden">
+              <div
+                ref={navBoxRef}
+                onMouseDown={(e) => {
+                  if (zoomPercent <= 100) return;
+                  e.preventDefault();
+                  setNavDragging(true);
+                  updatePanFromNavigator(e.clientX, e.clientY);
+                }}
+                onMouseMove={(e) => {
+                  if (navDragging) updatePanFromNavigator(e.clientX, e.clientY);
+                }}
+                onMouseUp={() => setNavDragging(false)}
+                onMouseLeave={() => setNavDragging(false)}
+                className={`relative w-full h-[132px] bg-black border border-[#260000] flex items-center justify-center overflow-hidden ${
+                  zoomPercent > 100 ? 'cursor-crosshair' : ''
+                }`}
+              >
                 <img
                   src={photo.src}
                   alt={photo.title}
+                  draggable={false}
                   className="max-w-full max-h-full object-contain transition-[filter] duration-75"
                   style={{
                     filter: filterCss,
@@ -135,7 +168,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
                 {zoomPercent > 100 && (
                   <div
-                    className="absolute border border-[#ff0000] bg-[#e60000]/15 pointer-events-none transition-all duration-75"
+                    className={`absolute border border-[#ff0000] bg-[#e60000]/15 pointer-events-none ${
+                      navDragging ? '' : 'transition-all duration-75'
+                    }`}
                     style={{
                       width: `${Math.max(24, Math.min(92, (100 / zoomPercent) * 100))}%`,
                       height: `${Math.max(24, Math.min(92, (100 / zoomPercent) * 100))}%`,
