@@ -5,9 +5,8 @@ import {
   Crop,
   CircleDot,
   Eye,
-  Sliders,
   Circle,
-  Brush,
+  Sliders,
   RotateCcw,
   Copy,
 } from 'lucide-react';
@@ -28,12 +27,11 @@ interface RightSidebarProps {
 }
 
 const TOOLS: { id: DevelopTool; label: string; Icon: React.FC<{ className?: string }> }[] = [
-  { id: 'crop', label: 'Crop Overlay (R)', Icon: Crop },
+  { id: 'crop', label: 'Crop & Straighten (R)', Icon: Crop },
   { id: 'spot', label: 'Spot Removal (Q)', Icon: CircleDot },
   { id: 'redeye', label: 'Red Eye Correction', Icon: Eye },
-  { id: 'graduated', label: 'Graduated Filter (M)', Icon: Sliders },
-  { id: 'radial', label: 'Radial Filter (Shift+M)', Icon: Circle },
-  { id: 'brush', label: 'Adjustment Brush (K)', Icon: Brush },
+  { id: 'radial', label: 'Masking (Shift+W)', Icon: Circle },
+  { id: 'graduated', label: 'Graduated Filters (M)', Icon: Sliders },
 ];
 
 export const RightSidebar: React.FC<RightSidebarProps> = ({
@@ -66,7 +64,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       <HistogramPanel settings={settings} exif={exif} photoId={photoId} />
 
       {/* Tool Strip */}
-      <div className="h-8 min-h-[32px] px-2 bg-[#141414] border-b border-[#260000] flex items-center justify-between">
+      <div className="h-8 min-h-[32px] px-3 bg-[#141414] border-b border-[#260000] flex items-center justify-around">
         {TOOLS.map(({ id, label, Icon }) => {
           const isActive = activeTool === id;
           return (
@@ -75,10 +73,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               type="button"
               title={label}
               onClick={() => onSelectTool(isActive ? 'loupe' : id)}
-              className={`w-8 h-6 rounded-[2px] flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-9 h-6 rounded-[2px] flex items-center justify-center transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-[#260000] text-[#e60000] border border-[#e60000]'
-                  : 'text-[#a3a3a3] hover:text-white hover:bg-[#1a1a1a]'
+                  ? 'bg-[#260000] text-[#ff0000] border border-[#ff0000]'
+                  : 'text-white/75 hover:text-white hover:bg-[#1a1a1a]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -110,10 +108,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           </button>
 
           {basicOpen && (
-            <div className="p-2.5 space-y-3 bg-[#0d0d0d]">
+            <div className="px-2.5 py-2 space-y-2 bg-[#0d0d0d]">
               {/* Treatment */}
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#260000]/70">
-                <span className="text-[11px] text-[#a3a3a3]">Treatment:</span>
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#260000]/70">
+                <span className="text-[11px] text-white">Treatment:</span>
                 <div className="flex items-center gap-1">
                   {(['color', 'bw'] as const).map((mode) => (
                     <button
@@ -125,8 +123,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                       }}
                       className={`px-2.5 py-0.5 text-[10px] rounded-[2px] border transition-colors cursor-pointer ${
                         settings.treatment === mode
-                          ? 'bg-[#990000] border-[#e60000] text-white font-semibold'
-                          : 'bg-[#141414] border-[#260000] text-[#a3a3a3] hover:text-white'
+                          ? 'bg-[#990000] border-[#ff0000] text-white font-semibold'
+                          : 'bg-[#141414] border-[#260000] text-white/75 hover:text-white'
                       }`}
                     >
                       {mode === 'bw' ? 'Black & White' : 'Color'}
@@ -135,10 +133,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                 </div>
               </div>
 
-              {/* White Balance */}
-              <div className="space-y-1 pb-2 border-b border-[#260000]/70">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3] mb-1">
-                  White Balance
+              {/* WB (White Balance) */}
+              <div className="space-y-0.5 pb-1.5 border-b border-[#260000]/70">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-white/75 mb-0.5">
+                  WB
                 </div>
                 <SliderRow
                   label="Temp"
@@ -161,8 +159,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               </div>
 
               {/* Tone */}
-              <div className="space-y-1 pb-2 border-b border-[#260000]/70">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3] mb-1">
+              <div className="space-y-0.5 pb-1.5 border-b border-[#260000]/70">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-white/75 mb-0.5">
                   Tone
                 </div>
                 <SliderRow
@@ -218,8 +216,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               </div>
 
               {/* Presence */}
-              <div className="space-y-1">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3] mb-1">
+              <div className="space-y-0.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-white/75 mb-0.5">
                   Presence
                 </div>
                 <SliderRow
