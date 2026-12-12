@@ -6,6 +6,8 @@ import { PRESETS, computeCssFilter } from '../utils/samplePhotos';
 interface LeftSidebarProps {
   photo: PhotoItem;
   zoomMode: 'fit' | 'fill' | '1:1' | '1:2';
+  zoomPercent: number;
+  panOffset: { x: number; y: number };
   onZoomModeChange: (mode: 'fit' | 'fill' | '1:1' | '1:2') => void;
   onApplyPreset: (preset: PresetItem) => void;
   onRestoreHistory: (entry: HistoryEntry) => void;
@@ -44,6 +46,8 @@ const AccordionTriangle: React.FC<{ open: boolean; size?: 'sm' | 'md' }> = ({
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   photo,
   zoomMode,
+  zoomPercent,
+  panOffset,
   onZoomModeChange,
   onApplyPreset,
   onRestoreHistory,
@@ -129,8 +133,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     transform: `rotate(${photo.settings.rotation}deg)`,
                   }}
                 />
-                {zoomMode !== 'fit' && (
-                  <div className="absolute inset-4 border border-[#e60000] bg-[#e60000]/10 pointer-events-none" />
+                {zoomPercent > 100 && (
+                  <div
+                    className="absolute border border-[#ff0000] bg-[#e60000]/15 pointer-events-none transition-all duration-75"
+                    style={{
+                      width: `${Math.max(24, Math.min(92, (100 / zoomPercent) * 100))}%`,
+                      height: `${Math.max(24, Math.min(92, (100 / zoomPercent) * 100))}%`,
+                      left: '50%',
+                      top: '50%',
+                      transform: `translate(calc(-50% - ${panOffset.x * 0.14}px), calc(-50% - ${panOffset.y * 0.14}px))`,
+                    }}
+                  />
                 )}
               </div>
             </div>

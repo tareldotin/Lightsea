@@ -13,6 +13,23 @@ export type FlagState = 'none' | 'picked' | 'rejected';
 
 export type ColorLabel = 'none' | 'red' | 'yellow' | 'green' | 'blue' | 'purple';
 
+export type HslColorKey =
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'aqua'
+  | 'blue'
+  | 'purple'
+  | 'magenta';
+
+export type HslValues = Record<HslColorKey, number>;
+
+export interface ColorWheelOffset {
+  x: number; // -1 to 1
+  y: number; // -1 to 1
+}
+
 export interface EditSettings {
   treatment: 'color' | 'bw';
   temp: number; // -100 to 100
@@ -32,10 +49,22 @@ export interface EditSettings {
   toneLights: number; // -100 to 100
   toneDarks: number; // -100 to 100
   toneShadows: number; // -100 to 100
+  hslHue: HslValues;
+  hslSaturation: HslValues;
+  hslLuminance: HslValues;
+  gradingShadows: ColorWheelOffset;
+  gradingMidtones: ColorWheelOffset;
+  gradingHighlights: ColorWheelOffset;
   sharpening: number; // 0 to 150
+  sharpeningRadius: number; // 0 to 3.0
   noiseReduction: number; // 0 to 100
+  noiseReductionColor: number; // 0 to 100
   vignette: number; // -100 to 100
+  vignetteMidpoint: number; // 0 to 100
+  vignetteFeather: number; // 0 to 100
   grain: number; // 0 to 100
+  grainSize: number; // 0 to 100
+  grainRoughness: number; // 0 to 100
   rotation: number; // 0, 90, 180, 270
 }
 

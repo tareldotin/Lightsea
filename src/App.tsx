@@ -5,6 +5,7 @@ import { RightSidebar } from './components/RightSidebar';
 import { CenterWorkspace } from './components/CenterWorkspace';
 import { BottomFilmstrip } from './components/BottomFilmstrip';
 import { EdgeCollapseButton } from './components/EdgeCollapseButton';
+import { ExportModal } from './components/ExportModal';
 import type {
   ColorLabel,
   DevelopTool,
@@ -16,7 +17,7 @@ import type {
   SnapshotEntry,
 } from './types/lightroom';
 import { DEFAULT_SETTINGS, computeCssFilter, getInitialPhotos } from './utils/samplePhotos';
-import { Download, Grid, Check } from 'lucide-react';
+import { Grid } from 'lucide-react';
 
 function nowTimeString(): string {
   const d = new Date();
@@ -29,15 +30,25 @@ export function App() {
   const [activeModule, setActiveModule] = useState<ModuleType>('Develop');
   const [activeTool, setActiveTool] = useState<DevelopTool>('loupe');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [compareMode, setCompareMode] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const zoomMode: 'fit' | 'fill' | '1:1' | '1:2' =
     zoomPercent <= 100 ? 'fit' : zoomPercent <= 125 ? 'fill' : zoomPercent <= 175 ? '1:1' : '1:2';
 
+  const handleZoomPercentChange = (pct: number) => {
+    setZoomPercent(pct);
+    if (pct <= 100) {
+      setPanOffset({ x: 0, y: 0 });
+    }
+  };
+
   const handleZoomModeChange = (mode: 'fit' | 'fill' | '1:1' | '1:2') => {
-    if (mode === 'fit') setZoomPercent(100);
-    else if (mode === 'fill') setZoomPercent(115);
-    else if (mode === '1:1') setZoomPercent(150);
-    else setZoomPercent(200);
+    if (mode === 'fit') handleZoomPercentChange(100);
+    else if (mode === 'fill') handleZoomPercentChange(115);
+    else if (mode === '1:1') handleZoomPercentChange(150);
+    else handleZoomPercentChange(200);
   };
 
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -53,7 +64,6 @@ export function App() {
     return initial;
   });
 
-  const [exportDone, setExportDone] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePhotoIndex = photos.findIndex((p) => p.id === activePhotoId);
@@ -370,44 +380,33 @@ export function App() {
     e.target.value = '';
   };
 
-  // Keyboard navigation for filmstrip
+  // Keyboard navigation for filmstrip & '\' Before/After toggle
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || photos.length === 0) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '\\') {
+        e.preventDefault();
+        if (activePhoto) setCompareMode((prev) => !prev);
+        return;
+      }
+      if (photos.length === 0) return;
       if (e.key === 'ArrowRight') {
         const next = photos[(activePhotoIndex + 1) % photos.length];
-        if (next) setActivePhotoId(next.id);
+        if (next) {
+          setActivePhotoId(next.id);
+          setPanOffset({ x: 0, y: 0 });
+        }
       } else if (e.key === 'ArrowLeft') {
         const prev = photos[(activePhotoIndex - 1 + photos.length) % photos.length];
-        if (prev) setActivePhotoId(prev.id);
+        if (prev) {
+          setActivePhotoId(prev.id);
+          setPanOffset({ x: 0, y: 0 });
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePhotoIndex, photos]);
-
-  const handleExportDownload = () => {
-    if (!activePhoto) return;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.filter = computeCssFilter(activePhoto.settings);
-        ctx.drawImage(img, 0, 0);
-        const link = document.createElement('a');
-        link.download = `${activePhoto.title}-edited.jpg`;
-        link.href = canvas.toDataURL('image/jpeg', 0.94);
-        link.click();
-        setExportDone(true);
-        setTimeout(() => setExportDone(false), 2500);
-      }
-    };
-    img.src = activePhoto.src;
-  };
+  }, [activePhoto, activePhotoIndex, photos]);
 
   return (
     <div className="w-screen h-screen overflow-hidden bg-black text-white flex flex-col">
@@ -423,8 +422,15 @@ export function App() {
 
       {/* Top Header Bar (40px) */}
       <TopHeaderBar
-        activeModule={activeModule}
-        onSelectModule={setActiveModule}
+        activeModule={exportModalOpen ? 'Export' : activeModule}
+        onSelectModule={(mod) => {
+          if (mod === 'Export') {
+            if (activePhoto) setExportModalOpen(true);
+          } else {
+            setExportModalOpen(false);
+            setActiveModule(mod);
+          }
+        }}
         onImportClick={() => fileInputRef.current?.click()}
         activePhotoTitle={activePhoto?.title ?? 'No Photo Selected'}
       />
@@ -438,6 +444,8 @@ export function App() {
               <LeftSidebar
                 photo={activePhoto}
                 zoomMode={zoomMode}
+                zoomPercent={zoomPercent}
+                panOffset={panOffset}
                 onZoomModeChange={handleZoomModeChange}
                 onApplyPreset={handleApplyPreset}
                 onRestoreHistory={handleRestoreHistory}
@@ -462,7 +470,12 @@ export function App() {
             <CenterWorkspace
               photo={activePhoto}
               zoomPercent={zoomPercent}
-              onZoomPercentChange={setZoomPercent}
+              onZoomPercentChange={handleZoomPercentChange}
+              panOffset={panOffset}
+              onPanOffsetChange={setPanOffset}
+              compareMode={compareMode}
+              onToggleCompare={() => setCompareMode((prev) => !prev)}
+              onSetCompareMode={setCompareMode}
               activeTool={activeTool}
               onRate={handleRate}
               onRejectDelete={handleRejectDelete}
@@ -632,8 +645,19 @@ export function App() {
         <BottomFilmstrip
           photos={photos}
           activePhotoId={activePhoto?.id ?? null}
-          onSelectPhoto={setActivePhotoId}
+          onSelectPhoto={(id) => {
+            setActivePhotoId(id);
+            setPanOffset({ x: 0, y: 0 });
+          }}
           onImportClick={() => fileInputRef.current?.click()}
+        />
+      )}
+
+      {/* Export Modal Dialog */}
+      {exportModalOpen && activePhoto && (
+        <ExportModal
+          photo={activePhoto}
+          onClose={() => setExportModalOpen(false)}
         />
       )}
     </div>

@@ -82,7 +82,13 @@ export const SliderRow: React.FC<SliderRowProps> = ({
           value={value}
           onChange={(e) => onChange(parseFloat(e.target.value))}
           onMouseUp={() => onCommit?.()}
+          onTouchEnd={() => onCommit?.()}
           onKeyUp={() => onCommit?.()}
+          onDoubleClick={() => {
+            onChange(defaultValue);
+            onCommit?.();
+          }}
+          title="Double-click to reset to 0"
           className="lr-slider relative z-10"
           aria-label={label}
         />

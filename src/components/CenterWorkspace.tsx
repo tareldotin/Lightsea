@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Maximize2,
   Columns2,
@@ -16,6 +16,11 @@ interface CenterWorkspaceProps {
   photo: PhotoItem | null;
   zoomPercent: number;
   onZoomPercentChange: (pct: number) => void;
+  panOffset: { x: number; y: number };
+  onPanOffsetChange: (offset: { x: number; y: number }) => void;
+  compareMode: boolean;
+  onToggleCompare: () => void;
+  onSetCompareMode: (val: boolean) => void;
   activeTool: DevelopTool;
   onRate: (rating: number) => void;
   onRejectDelete: () => void;
@@ -35,6 +40,11 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
   photo,
   zoomPercent,
   onZoomPercentChange,
+  panOffset,
+  onPanOffsetChange,
+  compareMode,
+  onToggleCompare,
+  onSetCompareMode,
   activeTool,
   onRate,
   onRejectDelete,
@@ -43,9 +53,55 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
   onImportClick,
   onDropFiles,
 }) => {
-  const [compareMode, setCompareMode] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number; moved: boolean } | null>(null);
+
+  const handleImageMouseDown = (e: React.MouseEvent) => {
+    if (!photo || compareMode) return;
+    e.preventDefault();
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      origX: panOffset.x,
+      origY: panOffset.y,
+      moved: false,
+    };
+    if (zoomPercent > 100) {
+      setIsPanning(true);
+    }
+  };
+
+  const handleImageMouseMove = (e: React.MouseEvent) => {
+    if (!dragStartRef.current) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    if (Math.hypot(dx, dy) > 4) {
+      dragStartRef.current.moved = true;
+    }
+    if (zoomPercent > 100 && dragStartRef.current.moved) {
+      const maxPan = (zoomPercent - 100) * 2.2;
+      const nextX = Math.max(-maxPan, Math.min(maxPan, dragStartRef.current.origX + dx));
+      const nextY = Math.max(-maxPan, Math.min(maxPan, dragStartRef.current.origY + dy));
+      onPanOffsetChange({ x: nextX, y: nextY });
+    }
+  };
+
+  const handleImageMouseUp = () => {
+    if (!dragStartRef.current) return;
+    const wasClick = !dragStartRef.current.moved;
+    dragStartRef.current = null;
+    setIsPanning(false);
+    if (wasClick) {
+      if (zoomPercent <= 100) {
+        onZoomPercentChange(150);
+      } else {
+        onZoomPercentChange(100);
+        onPanOffsetChange({ x: 0, y: 0 });
+      }
+    }
+  };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -71,7 +127,14 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
   const zoomScale = zoomPercent / 100;
   const filterCss = photo ? computeCssFilter(photo.settings) : 'none';
   const vignetteStrength = photo?.settings.vignette ?? 0;
+  const vignetteInner = Math.max(15, Math.min(70, 42 + ((photo?.settings.vignetteMidpoint ?? 0) - 50) * 0.25));
   const grainAmount = photo?.settings.grain ?? 0;
+  const grainSizePx = Math.max(2, 2 + Math.round((photo?.settings.grainSize ?? 0) / 25));
+
+  const gradingMid = photo?.settings.gradingMidtones;
+  const hasGrading = gradingMid && (Math.abs(gradingMid.x) > 0.05 || Math.abs(gradingMid.y) > 0.05);
+  const gradingAngle = gradingMid ? Math.round((Math.atan2(gradingMid.y, gradingMid.x) * 180) / Math.PI + 90) : 0;
+  const gradingMag = gradingMid ? Math.min(1, Math.hypot(gradingMid.x, gradingMid.y)) : 0;
 
   return (
     <main
@@ -166,17 +229,40 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                 </div>
               </div>
             ) : (
-              /* Centered Single Loupe View */
-              <div className="relative max-w-full max-h-full flex items-center justify-center overflow-hidden">
+              /* Centered Single Loupe View (Click to Zoom 1:1, Drag to Pan) */
+              <div
+                onMouseDown={handleImageMouseDown}
+                onMouseMove={handleImageMouseMove}
+                onMouseUp={handleImageMouseUp}
+                onMouseLeave={handleImageMouseUp}
+                className={`relative max-w-full max-h-full flex items-center justify-center overflow-hidden ${
+                  zoomPercent > 100
+                    ? isPanning
+                      ? 'cursor-grabbing'
+                      : 'cursor-grab'
+                    : 'cursor-zoom-in'
+                }`}
+              >
                 <img
                   src={photo.src}
                   alt={photo.title}
-                  className="max-w-full max-h-[calc(100vh-215px)] object-contain transition-transform duration-100"
+                  draggable={false}
+                  className="max-w-full max-h-[calc(100vh-215px)] object-contain transition-transform duration-75"
                   style={{
                     filter: filterCss,
-                    transform: `scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
+                    transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomScale}) rotate(${photo.settings.rotation}deg)`,
                   }}
                 />
+
+                {/* Color Grading Overlay */}
+                {hasGrading && (
+                  <div
+                    className="absolute inset-0 pointer-events-none mix-blend-color"
+                    style={{
+                      backgroundColor: `hsla(${gradingAngle}, 75%, 50%, ${(gradingMag * 0.28).toFixed(2)})`,
+                    }}
+                  />
+                )}
 
                 {/* Vignette Overlay */}
                 {vignetteStrength !== 0 && (
@@ -185,8 +271,8 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                     style={{
                       background:
                         vignetteStrength < 0
-                          ? `radial-gradient(circle, transparent 42%, rgba(0,0,0,${Math.min(0.85, Math.abs(vignetteStrength) / 110)}) 100%)`
-                          : `radial-gradient(circle, transparent 42%, rgba(255,255,255,${Math.min(0.6, vignetteStrength / 140)}) 100%)`,
+                          ? `radial-gradient(circle, transparent ${vignetteInner}%, rgba(0,0,0,${Math.min(0.88, Math.abs(vignetteStrength) / 105)}) 100%)`
+                          : `radial-gradient(circle, transparent ${vignetteInner}%, rgba(255,255,255,${Math.min(0.6, vignetteStrength / 140)}) 100%)`,
                     }}
                   />
                 )}
@@ -196,11 +282,11 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
                   <div
                     className="absolute inset-0 pointer-events-none mix-blend-overlay"
                     style={{
-                      opacity: grainAmount / 180,
+                      opacity: grainAmount / 170,
                       backgroundImage:
                         'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0), radial-gradient(rgba(0,0,0,0.45) 1px, transparent 0)',
-                      backgroundSize: '3px 3px',
-                      backgroundPosition: '0 0, 1.5px 1.5px',
+                      backgroundSize: `${grainSizePx}px ${grainSizePx}px`,
+                      backgroundPosition: `0 0, ${grainSizePx / 2}px ${grainSizePx / 2}px`,
                     }}
                   />
                 )}
@@ -217,7 +303,7 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
           <button
             type="button"
             disabled={!photo}
-            onClick={() => setCompareMode(false)}
+            onClick={() => onSetCompareMode(false)}
             title="Loupe View"
             className={`p-1 rounded-[2px] border transition-colors cursor-pointer disabled:opacity-40 ${
               !compareMode
@@ -230,16 +316,16 @@ export const CenterWorkspace: React.FC<CenterWorkspaceProps> = ({
           <button
             type="button"
             disabled={!photo}
-            onClick={() => setCompareMode(!compareMode)}
-            title="Before / After Split View"
-            className={`p-1 rounded-[2px] border transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-40 ${
+            onClick={onToggleCompare}
+            title="Before / After Split View (\)"
+            className={`px-1.5 py-1 rounded-[2px] border transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-40 ${
               compareMode
                 ? 'bg-[#260000] border-[#e60000] text-white'
                 : 'bg-[#141414] border-[#260000] text-[#a3a3a3] hover:text-white'
             }`}
           >
             <Columns2 className="w-3.5 h-3.5" />
-            <span className="text-[10px] hidden sm:inline">Split</span>
+            <span className="text-[10px] font-bold">Y|Y</span>
           </button>
 
           <div className="w-[1px] h-4 bg-[#260000] mx-1" />

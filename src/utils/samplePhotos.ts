@@ -1,4 +1,15 @@
-import type { EditSettings, PhotoItem, PresetItem } from '../types/lightroom';
+import type { EditSettings, HslValues, PhotoItem, PresetItem } from '../types/lightroom';
+
+const ZERO_HSL: HslValues = {
+  red: 0,
+  orange: 0,
+  yellow: 0,
+  green: 0,
+  aqua: 0,
+  blue: 0,
+  purple: 0,
+  magenta: 0,
+};
 
 export const DEFAULT_SETTINGS: EditSettings = {
   treatment: 'color',
@@ -19,10 +30,22 @@ export const DEFAULT_SETTINGS: EditSettings = {
   toneLights: 0,
   toneDarks: 0,
   toneShadows: 0,
-  sharpening: 25,
+  hslHue: { ...ZERO_HSL },
+  hslSaturation: { ...ZERO_HSL },
+  hslLuminance: { ...ZERO_HSL },
+  gradingShadows: { x: 0, y: 0 },
+  gradingMidtones: { x: 0, y: 0 },
+  gradingHighlights: { x: 0, y: 0 },
+  sharpening: 0,
+  sharpeningRadius: 0,
   noiseReduction: 0,
+  noiseReductionColor: 0,
   vignette: 0,
+  vignetteMidpoint: 0,
+  vignetteFeather: 0,
   grain: 0,
+  grainSize: 0,
+  grainRoughness: 0,
   rotation: 0,
 };
 
@@ -206,13 +229,52 @@ export function getInitialPhotos(): PhotoItem[] {
 }
 
 export function computeCssFilter(s: EditSettings): string {
-  const brightness = Math.max(0.1, 1 + s.exposure * 0.25 + (s.highlights + s.shadows) * 0.0012 + (s.whites - s.blacks) * 0.0008);
-  const contrast = Math.max(0.15, 1 + (s.contrast + s.clarity * 0.35 + s.dehaze * 0.4 + s.toneHighlights * 0.15 - s.toneDarks * 0.15) / 100);
-  const saturate = s.treatment === 'bw'
-    ? 0
-    : Math.max(0, 1 + (s.saturation + s.vibrance * 0.65 + s.dehaze * 0.15) / 100);
-  const sepia = s.temp > 0 ? Math.min(0.45, s.temp * 0.0035) : 0;
-  const hueRotate = s.tint * 0.35 + (s.temp < 0 ? s.temp * 0.2 : 0);
+  const hslLumAvg =
+    Object.values(s.hslLuminance).reduce((a, b) => a + b, 0) / 8;
+  const hslSatAvg =
+    Object.values(s.hslSaturation).reduce((a, b) => a + b, 0) / 8;
+  const hslHueAvg =
+    Object.values(s.hslHue).reduce((a, b) => a + b, 0) / 8;
 
-  return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${saturate.toFixed(3)}) sepia(${sepia.toFixed(3)}) hue-rotate(${hueRotate.toFixed(1)}deg)`;
+  const brightness = Math.max(
+    0.1,
+    1 +
+      s.exposure * 0.25 +
+      (s.highlights + s.shadows) * 0.0014 +
+      (s.whites - s.blacks) * 0.001 +
+      (s.toneLights - s.toneDarks) * 0.001 +
+      hslLumAvg * 0.0025
+  );
+
+  const contrast = Math.max(
+    0.15,
+    1 +
+      (s.contrast +
+        s.clarity * 0.38 +
+        s.texture * 0.2 +
+        s.dehaze * 0.42 +
+        s.sharpening * 0.14 +
+        s.toneHighlights * 0.15 -
+        s.toneShadows * 0.15) /
+        100
+  );
+
+  const saturate =
+    s.treatment === 'bw'
+      ? 0
+      : Math.max(
+          0,
+          1 +
+            (s.saturation +
+              s.vibrance * 0.65 +
+              s.dehaze * 0.15 +
+              hslSatAvg * 0.6) /
+              100
+        );
+
+  const sepia = s.temp > 0 ? Math.min(0.55, s.temp * 0.004) : 0;
+  const hueRotate = s.tint * 0.35 + (s.temp < 0 ? s.temp * 0.25 : 0) + hslHueAvg * 0.4;
+  const blurPx = s.noiseReduction > 0 ? (s.noiseReduction / 100) * 1.8 : 0;
+
+  return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${saturate.toFixed(3)}) sepia(${sepia.toFixed(3)}) hue-rotate(${hueRotate.toFixed(1)}deg)${blurPx > 0 ? ` blur(${blurPx.toFixed(2)}px)` : ''}`;
 }
